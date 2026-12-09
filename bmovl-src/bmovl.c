@@ -906,8 +906,12 @@ int alpha(int fifo, int argc, char **argv)
 	    p += 4;
 	}
 	FILE *f = fopen("surface","wb");
-	fwrite(orig,1,sf->h*sf->pitch,f);
-	fclose(f);
+	if (f) {
+	    fwrite(orig,1,sf->h*sf->pitch,f);
+	    fclose(f);
+	} else {
+	    printf("alpha: can't write surface\n");
+	}
 	free(orig);
 	char buffer[256];
 	sprintf(buffer,"{ \"command\": [\"overlay-add\", 1, %s, %s, \"surface\", 0, \"bgra\", %d, %d, %d ] }\n",argv[3],argv[4],
@@ -1569,7 +1573,9 @@ int main(int argc, char **argv) {
 	    close(server);
 	    server = 0;
 #ifndef SDL1
-	    if (!fifo)
+	    // if (!fifo)
+	    int mpv = access("video_size",R_OK | W_OK);
+	    if (mpv) // test inversé, pour sdl seulement !
 		redraw_screen();
 #endif
 	}
