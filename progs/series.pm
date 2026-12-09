@@ -126,6 +126,7 @@ sub get {
 			foreach (split /\n/,$_) {
 				if (/<img.*(data-src|src)="(http.+?)"/i && !$dump) {
 					$img = $2;
+					$img =~ s/c_\d+_\d+\///; # Supprime la taille de l'image pour obtenir l'image originale
 				} elsif (/$search/i) {
 					s/\<.+?\>//g;
 					$sub = decode_entities($_);
@@ -194,6 +195,7 @@ sub get {
 				chomp $sum;
 				$sum =~ /img:(.+)/;
 				$img = $1;
+				$img =~ s/c_\d+_\d+\///; # Supprime la taille de l'image pour obtenir l'image originale
 				$sum = "";
 			}
 		}
