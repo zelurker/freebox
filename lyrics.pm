@@ -387,6 +387,8 @@ sub get_lyrics {
 	if ($lyrics) {
 		print "got lyrics from .lyrics\n";
 		return $lyrics;
+	} else {
+		say "couldn't read lyrics from $file.lyrics, pwd ",`pwd`;
 	}
 	# Pendant un temps j'ai essayé de stocker les paroles dans des tags,
 	# mais ça pose des problèmes, genre en cas de paroles foireuses il faut
@@ -431,6 +433,10 @@ sub get_lyrics {
 			say "id3v2 found";
 			my $id3v2 = $mp3->{ID3v2};
 			my $lyrics = $id3v2->get_frame("USLT"); # Unsynchronized lyric/text transcription
+			if ($lyrics && length($lyrics) < 100) {
+				say "USLT lyrics found, but < 100 in length, discarded.";
+				$lyrics = undef;
+			}
 			if (!$lyrics) {
 				# Je ne sais pas si on trouve beaucoup ce genre d'encodage, 1 seul fichier ici comme ça jusqu'ici :
 				# au lieu d'avoir l'USLT dans une frame normale, il regroupe ça en + de plein d'autres infos dans une frame TXXX
@@ -490,57 +496,13 @@ sub get_lyrics {
 		$artist = "Jean-jacques Goldman";
 	}
 	say "title $title";
-debut:
 	say "lyrics: envoie requête : lyrics $artist $title";
-	my $mech = search::search("lyrics $artist $title");
-	if ($@) {
-		print "lyrics: foirage sur le submit $!: $@\n";
-		return undef;
-	}
+	my $u = "$artist $title lyrics";
+	$u =~ s/ /-/g;
+	my $mech = search::init();
+	$u = "https://genius.com/$u";
+	$lyrics = handle_lyrics($mech,$u,$file);
 
-	my $u;
-	foreach ($mech->links) {
-		$u = $_->url;
-		# Censure genius.com pour nuit : paroles sans accents, le pire
-		# c'est qu'un autre site a exactement les mêmes ! Difficile à
-		# détecter, le + simple c'est de l'écarter explicitement pour
-		# l'instant
-		if ($u =~ /genius.com/ && ($artist =~ /goldman/i ||
-			$artist =~ / dion/i)) {
-			next;
-		}
-		next if ($u =~ /songlyrics/ && $title =~ /je marche seul/i);
-		# je marche seul sur songlyrics : les paroles sont bonnes mais à la fin il reprend le 1er refrain avant de reprendre le 2nd, ce n'est pas indiqué !
-
-		# lyricsfreak.com retiré le 2/7/2005 : accents remplacés par ? sur la page html, erreurs d'orthographe, qualité pourrie !!!
-		if ($u =~ /(musiclyrics.com|musique.ados.fr|genius.com|parolesmania.com|flashlyrics.com|lyrics.wikia.com|lyricsmania.com|greatsong.net)/ ||
-			$u =~ /(songlyrics.com|azlyrics)/) {
-			my $old = $_;
-			my $text = pure_ascii($_->text);
-			my $tit = $title;
-			if ($text !~ /$tit/) {
-				$tit =~ s/mr /mister /;
-			}
-			if ($text =~ /$tit/ || $u =~ /lyricsfreak.com/ || $text =~ /^En cache/i) {
-				# exception sur lyricsfreak : ces cons mélangent titre,
-				# artiste et la mention lyrics dans le titre de la page
-				# ce qui la rend très difficile à identifier !
-				if ($text =~ /^En cache/i) {
-					say "Traitement du cache...";
-					$u =~ s/\%(..)/chr(hex($1))/ge;
-				}
-				say "paroles à partir de $u";
-				$lyrics = handle_lyrics($mech,$u,$file);
-				last if ($lyrics);
-			} else {
-				print "lyrics: rejet sur le titre, texte : $text, title $title, artist $artist.\n";
-			}
-			$_ = $old;
-		} else {
-			say STDERR "lyrics: link not recognized : $u";
-		}
-		next if ($_->text =~ /youtube/i || $u =~ /youtube/);
-	}
 	if (!$lyrics) {
 		foreach ($mech->links) {
 			$u = $_->url;
@@ -549,10 +511,6 @@ debut:
 				last;
 			}
 		}
-	}
-	if (!$lyrics && $artist eq "Fredericks Goldman Jones") {
-		$artist = "Jean-jacques Goldman";
-		goto debut;
 	}
 	if (!$lyrics && $mp3) {
 		# Note que ces paroles contenues dans des tags n'ont pas l'air d'avoir quoi que ce soit d'officiel, trouvé des fautes d'orthographe flagrantes dans un mp3 de Goldman (veiller tard)
