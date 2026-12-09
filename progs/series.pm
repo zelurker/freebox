@@ -5,6 +5,9 @@ use strict;
 use warnings;
 use progs::telerama;
 use HTML::Entities;
+use Cpanel::JSON::XS qw(decode_json);
+use Data::Dumper;
+use MIME::Base64;
 use v5.10;
 use search;
 
@@ -72,28 +75,35 @@ sub get {
 		my $u = $series{"$titre saison $saison"};
 		if (!$u) {
 			say STDERR "series: searching for link to allocine...";
-			$mech = search::search("allocine $titre saison $saison");
+			$mech->get("https://www.allocine.fr/_/autocomplete/$titre");
+			my $j = $mech->content();
+			my $json = decode_json($j);
+			my $rtab = $json->{results};
+			say "rtab $rtab";
+			foreach (@$rtab) {
+				if ($_->{entity_type} eq "series") {
+					my $serie = $_->{entity_id};
+					say "serie $serie";
+					$mech->get("/series/ficheserie-575/saisons/");
+					$_ = $mech->content();
+					if (/ACr(.+?) .+Saison $saison/) {
+						my $d = $1;
+						$d =~ s/ACr//g;
+						say "to be decoded: $d";
+						my $decoded = decode_base64($d);
+						say "saison trouvée: $decoded";
+						$u = "https://www.allocine.fr$decoded";
+					}
+				}
+			}
 			if ($@) {
 				$p->error("error google : $@ status ".$mech->res()->status_line);
 				return;
 			}
-			# On récupère le lien du haut du résultat :
-			my $actor = 0;
-			$u = $mech->find_link( url_regex => qr/allocine.fr/);
-			if (!$u) {
-				say "series : pas trouvé de regex, on sauve";
-				$mech->save_content("goog.html");
-			}
-			if (!$u) {
-				dbmclose(%series);
-				return undef;
-			}
-			#		foreach ($mech->links) {
-			$u = $u->url;
 			$series{"$titre saison $saison"} = $u;
 		}
 		say STDERR "series: found $u for $titre";
-		dbmclose(%series);
+		# dbmclose(%series);
 		# avec duckduckgo, plus la peine de traiter les liens, c'est du
 		# lien direct !
 		#		}
@@ -114,8 +124,8 @@ sub get {
 			my $syn = 0;
 			my $dump = 0;
 			foreach (split /\n/,$_) {
-				if (/<img.*data-src="(http.+?)"/i && !$dump) {
-					$img = $1;
+				if (/<img.*(data-src|src)="(http.+?)"/i && !$dump) {
+					$img = $2;
 				} elsif (/$search/i) {
 					s/\<.+?\>//g;
 					$sub = decode_entities($_);
