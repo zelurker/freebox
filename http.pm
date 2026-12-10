@@ -4,6 +4,7 @@ use strict;
 use warnings;
 use LWP::UserAgent;
 use HTTP::Cookies;
+require HTTP::Headers;
 use File::Path qw(make_path);
 use Coro::LWP;
 use feature qw(say);
@@ -38,6 +39,13 @@ sub myget {
 		agent =>$useragt);
 	$ua->timeout(15);
 	$ua->cookie_jar($cookie_jar);
+	if ($url =~ /bing.com/) {
+		# on ajoute en fraude le referer pour les requêtes bing... !
+		# c'est le + simple, il n'y a rien de prévu pour passer un referer à myget
+		my $h = HTTP::Headers->new();
+		$h->referer("https://www.bing.com/");
+		$ua->default_headers($h);
+	}
 	my $r = $ua->get($url);
 	if (!$r->is_success) {
 		say STDERR "myget: error for url $url code ",$r->code," status line ",$r->status_line;
