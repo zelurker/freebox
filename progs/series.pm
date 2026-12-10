@@ -79,13 +79,19 @@ sub get {
 			my $j = $mech->content();
 			my $json = decode_json($j);
 			my $rtab = $json->{results};
-			say "rtab $rtab";
 			foreach (@$rtab) {
 				if ($_->{entity_type} eq "series") {
 					my $serie = $_->{entity_id};
 					say "serie $serie";
-					$mech->get("/series/ficheserie-575/saisons/");
+					eval {
+						$mech->get("/series/ficheserie-$serie/saisons/");
+					};
+					if ($@) {
+						$p->error("series: error get : $@ status ".$mech->res()->status_line);
+						return;
+					}
 					$_ = $mech->content();
+
 					if (/ACr(.+?) .+Saison $saison/) {
 						my $d = $1;
 						$d =~ s/ACr//g;
