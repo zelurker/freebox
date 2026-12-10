@@ -7,11 +7,11 @@ use Data::Dumper;
 use WWW::Mechanize;
 use HTML::Entities;
 use link_get;
-use search;
 use Cpanel::JSON::XS qw(decode_json);
 use strict;
 use v5.10; # script en utf8, common::sense est utf8 seulement
 use myutf;
+use search;
 
 # Refonte complète, on abandonne podcasters qui est pourri finalement
 # et on ne va garder que des résultats google pour les recherches...
@@ -118,8 +118,49 @@ if ($debug && !$str) {
 		$mech->get($1);
 	} elsif ($str && $str !~ /^http/) {
 		print STDERR "requête de recherche sur $str\n"; # if ($debug);
-		$str =~ s/\+/ /g;
-		$mech = search::search("podcast $str");
+		header("list");
+		$str =~ s/ /+/g;
+		$mech->get("https://itunes.apple.com/search?term=$str&media=podcast&entity=podcast&limit=20&country=FR");
+		my $j = $mech->content();
+		my $json;
+		eval {
+			my $json = decode_json($j);
+		};
+		if ($@) {
+			say STDERR "podcast: erreur in decode_json : $@";
+			say STDERR "trying with utf8...";
+			my $utf = Encode::encode('UTF-8', $j);
+			$json = decode_json($utf);
+		}
+		foreach (@{$json->{results}}) {
+			if ($_->{artworkUrl30}) {
+				print "pic:$_->{artworkUrl30} ";
+			}
+			say "$_->{trackName} de $_->{artistName}, le ",get_date(str2time($_->{releaseDate}));
+			if ($_->{feedUrl} || $_->{artistName} eq "France Inter") {
+				if (!$_->{feedUrl}) {
+					# radio france n'autorise pas la diffusion de ses liens xml
+					# en + de ça leur site est un vrai merdier d'un point de vue html donc il vaut
+					# beaucoup mieux faire une recherche pour retrouver le lien de l'émission !
+					# (qui pourrait être fourni directement par apple en fait !)
+					my $mech = search::search("$_->{trackName}, $_->{artistName}");
+					foreach ($mech->links()) {
+						my $u = $_->url();
+						if ($u =~ /radiofrance/) {
+							$mech->get($u);
+							my $c = $mech->content();
+							if ($c =~ /href="([^"]+?xml)"/) {
+								say $1;
+								last;
+							}
+						}
+					}
+				} else {
+					say $_->{feedUrl};
+				}
+			}
+		}
+		exit(0);
 	} elsif ($str) {
 		print STDERR "debug: get $str\n" if ($debug);
 		$r = $mech->get($str);
